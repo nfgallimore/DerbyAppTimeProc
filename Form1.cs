@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -95,7 +94,12 @@ namespace DerbyAppTimeProc
         {
             try
             {
-                if (_serialPort != null)
+                // Ensure directory exists
+                string directory = "C:\\DerbyFiles";
+                if (!Directory.Exists(directory))
+                    Directory.CreateDirectory(directory);
+
+                while (_serialPort != null)
                 {
                     byte[] buffer = new byte[4096];
                     Task<int> readStringTask = _serialPort.BaseStream.ReadAsync(buffer, 0, 100);
@@ -109,7 +113,6 @@ namespace DerbyAppTimeProc
                     System.Threading.Thread.Sleep(100);
                     data += _serialPort.ReadLine();
 
-
                     // Display data on console:
                     Console.WriteLine(data);
 
@@ -119,13 +122,8 @@ namespace DerbyAppTimeProc
                     // Send To Derby App:
                     SendTimeAndLaneToDerbyApp(data);
 
-                    // Wait for next line from string  Start waiting for next serial data.
-                    await ReadDataAsync();
-
                     // Send to file:
-                    System.IO.File.AppendAllText("C:\\DerbyFiles\\DerbyTims.txt", data);
-                    //System.IO.File.WriteAllText(, data);
-                    //System.IO.File.WriteAllText(Properties.Settings.Default.WiteSerialDataToFileCopy, data);
+                    System.IO.File.AppendAllText(Path.Combine(directory, "DerbyTims.txt"), data);
                 }
             }
             catch (Exception ex)
@@ -168,18 +166,25 @@ namespace DerbyAppTimeProc
         /// <param name="laneAndTime"> Lane and time unmodified from talking timer serial string</param>
         public static void SendTimeAndLaneToDerbyApp(string laneAndTime)
         {
+            try
+            {
+                using (Socket sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+                {
+                    IPAddress serverAddr = IPAddress.Parse("127.0.0.1");
+                    IPEndPoint endPoint = new IPEndPoint(serverAddr, 41234);
+                    string text = laneAndTime;  // Time and Lane from talking timer
+                    byte[] send_buffer = Encoding.ASCII.GetBytes(text);
 
-
-            Socket sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            IPAddress serverAddr = IPAddress.Parse("127.0.0.1");
-            IPEndPoint endPoint = new IPEndPoint(serverAddr, 41234);
-            string text = laneAndTime;  // Time and Lane from talking timer
-            byte[] send_buffer = Encoding.ASCII.GetBytes(text);
-
-            sock.SendTo(send_buffer, endPoint);
-
-            sock.Close();
-
+                    int bytesSent = sock.SendTo(send_buffer, endPoint);
+                    
+                    Console.WriteLine($"[UDP SEND] Sent {bytesSent} bytes to {endPoint}: {text}");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[UDP ERROR] Failed to send: {ex.Message}");
+                Debug.WriteLine($"[UDP ERROR] Stack trace: {ex.StackTrace}");
+            }
         }
 
         #endregion DerbyApp
